@@ -2,6 +2,33 @@
 rem ===========================================================================
 rem  pitr-config.cmd
 rem  Configures Point-in-time restore / Zeitpunktwiederherstellung (Windows 11).
+rem
+rem  PROPOSED CONTRIBUTION: Selective deletion of PITR-linked VSS shadow copies.
+rem  UI additions (localized in all ten languages): checkbox per eligible point,
+rem  Select all eligible, Delete selected, and Refresh. The original automatic and manual
+rem  snapshot creation/configuration paths are otherwise unchanged.
+rem
+rem  Deletion intentionally targets an individual shadow-copy GUID only when it
+rem  matches BOTH a PITR registry record and a live Win32_ShadowCopy instance.
+rem  The user must confirm before deletion; the program then checks that the
+rem  shadow is gone, logs the outcome, and refreshes the restore-point list.
+rem  It never runs vssadmin /all and never directly deletes PITR registry data.
+rem
+rem  KNOWN BEHAVIOR: Windows may leave the matching PITR registry record after
+rem  VSS deletion (the same was observed with vssadmin). Such entries display as
+rem  'registry entry only', are not selectable for deletion, and are not counted
+rem  as a verified live shadow copy. The program does not attempt to infer or
+rem  force Windows' subsequent metadata cleanup policy.
+rem
+rem  VALIDATION: One selected shadow was removed in a Windows 11 Pro 26H2 test;
+rem  storage was released, the registry-only status was shown, and a later
+rem  manually created PITR shadow appeared correctly. This is limited functional
+rem  testing, not a guarantee for other Windows builds or VSS providers.
+rem  The author/maintainer should review the change before merging it.
+rem  LOCALIZATION: The new column, controls, confirmation, and status messages
+rem  use the existing T translation lookup in all ten language dictionaries.
+rem  Existing language fallback and the original command-line UI remain intact.
+
 rem  Ten languages: English, German, Dutch, French, Spanish, Portuguese, Italian,
 rem  Polish, Ukrainian and Czech. The one matching the Windows display language is
 rem  picked automatically.
@@ -287,6 +314,21 @@ en = @{
     noteVolume = 'Only the Windows drive {0} is covered. Other partitions and other disks are left out - even when they sit on the same physical disk. They are neither captured nor rolled back during a restore, so data there still needs a backup of its own. The storage limit below likewise applies to {0} alone. The points also sit on the very drive they protect: a failed disk takes them with it. Point-in-time restore answers a bad update or a bad driver, not hardware failure, theft or ransomware - it is no substitute for a backup.'
 
     colTime    = 'Time'
+    colSelect             = 'Select'
+    btnSelectEligible     = 'Select all eligible'
+    btnDeleteSelected     = 'Delete selected'
+    btnRefreshPoints      = 'Refresh'
+    msgSelectRequired     = 'Select at least one eligible restore point.'
+    askDeletePoints       = 'Permanently delete {0} selected point-in-time shadow copy/copies?{1}{1}This cannot be undone. Other VSS copies will not be selected. Windows may leave a PITR registry record, shown as registry entry only.'
+    askDeletePointsT      = 'Confirm snapshot deletion'
+    logPointsRefreshed    = 'Restore point list refreshed.'
+    logPointsRefreshError = 'Restore point refresh failed: {0}'
+    logPointsDeleteError  = 'Snapshot deletion error: {0}'
+    logPointsSkipped      = 'Skipped missing/unmatched PITR shadow: {0}'
+    logPointsDeleted      = 'Deleted PITR-linked shadow: {0}'
+    logPointsFailed       = 'Unable to delete {0} (exit {1}): {2}'
+    logPointsSummary      = 'Snapshot deletion: {0} succeeded, {1} skipped/failed.'
+
     colAge     = 'Age'
     colStatus  = 'Status'
     colBuild   = 'Build'
@@ -457,6 +499,21 @@ de = @{
     noteVolume = 'Erfasst wird ausschließlich das Windows-Laufwerk {0}. Weitere Partitionen und weitere Festplatten bleiben außen vor — auch wenn sie auf derselben physischen Platte liegen. Sie werden weder gesichert noch bei einer Wiederherstellung zurückgesetzt; für Daten dort ist weiterhin eine eigene Sicherung nötig. Auch die Speichergrenze weiter unten gilt allein für {0}. Die Punkte liegen zudem auf genau dem Laufwerk, das sie schützen: Eine defekte Platte nimmt sie mit. Die Zeitpunktwiederherstellung ist die Antwort auf ein missglücktes Update oder einen fehlerhaften Treiber, nicht auf Hardwaredefekt, Diebstahl oder Verschlüsselungstrojaner - eine Sicherung ersetzt sie nicht.'
 
     colTime    = 'Zeitpunkt'
+    colSelect             = 'Auswahl'
+    btnSelectEligible     = 'Alle verfügbaren auswählen'
+    btnDeleteSelected     = 'Ausgewählte löschen'
+    btnRefreshPoints      = 'Aktualisieren'
+    msgSelectRequired     = 'Wählen Sie mindestens einen löschbaren Wiederherstellungspunkt aus.'
+    askDeletePoints       = '{0} ausgewählte Schattenkopie(n) der Zeitpunktwiederherstellung dauerhaft löschen?{1}{1}Dies kann nicht rückgängig gemacht werden. Andere VSS-Schattenkopien werden nicht ausgewählt. Windows kann einen PITR-Registrierungseintrag zurücklassen, der als reiner Registrierungseintrag angezeigt wird.'
+    askDeletePointsT      = 'Löschen der Schattenkopien bestätigen'
+    logPointsRefreshed    = 'Liste der Wiederherstellungspunkte aktualisiert.'
+    logPointsRefreshError = 'Aktualisierung der Wiederherstellungspunkte fehlgeschlagen: {0}'
+    logPointsDeleteError  = 'Fehler beim Löschen der Schattenkopien: {0}'
+    logPointsSkipped      = 'Fehlende oder nicht zugeordnete PITR-Schattenkopie übersprungen: {0}'
+    logPointsDeleted      = 'PITR-Schattenkopie gelöscht: {0}'
+    logPointsFailed       = 'Löschen von {0} fehlgeschlagen (Exitcode {1}): {2}'
+    logPointsSummary      = 'Schattenkopien gelöscht: {0} erfolgreich, {1} übersprungen/fehlgeschlagen.'
+
     colAge     = 'Alter'
     colStatus  = 'Status'
     colBuild   = 'Build'
@@ -625,6 +682,21 @@ nl = @{
     noteVolume = 'Alleen het Windows-station {0} wordt gedekt. Andere partities en andere schijven blijven buiten beschouwing - ook als ze op dezelfde fysieke schijf staan. Ze worden niet vastgelegd en niet teruggezet bij een herstel, dus gegevens daar hebben nog steeds een eigen back-up nodig. De opslaglimiet hieronder geldt eveneens alleen voor {0}. De punten staan bovendien op precies de schijf die ze beschermen: een defecte schijf neemt ze mee. Point-in-time restore is het antwoord op een mislukte update of een slecht stuurprogramma, niet op hardwarestoring, diefstal of ransomware - het vervangt geen back-up.'
 
     colTime    = 'Tijdstip'
+    colSelect             = 'Selectie'
+    btnSelectEligible     = 'Alle geschikte selecteren'
+    btnDeleteSelected     = 'Selectie verwijderen'
+    btnRefreshPoints      = 'Vernieuwen'
+    msgSelectRequired     = 'Selecteer ten minste één herstelpunt dat kan worden verwijderd.'
+    askDeletePoints       = '{0} geselecteerde schaduwkopie(ën) van herstel naar een tijdstip definitief verwijderen?{1}{1}Dit kan niet ongedaan worden gemaakt. Andere VSS-schaduwkopieën worden niet geselecteerd. Windows kan een PITR-registervermelding achterlaten die alleen als registervermelding wordt weergegeven.'
+    askDeletePointsT      = 'Verwijderen van schaduwkopieën bevestigen'
+    logPointsRefreshed    = 'Lijst met herstelpunten vernieuwd.'
+    logPointsRefreshError = 'Vernieuwen van herstelpunten mislukt: {0}'
+    logPointsDeleteError  = 'Fout bij verwijderen van schaduwkopieën: {0}'
+    logPointsSkipped      = 'Ontbrekende of niet-overeenkomende PITR-schaduwkopie overgeslagen: {0}'
+    logPointsDeleted      = 'PITR-schaduwkopie verwijderd: {0}'
+    logPointsFailed       = 'Kan {0} niet verwijderen (afsluitcode {1}): {2}'
+    logPointsSummary      = 'Schaduwkopieën verwijderen: {0} geslaagd, {1} overgeslagen/mislukt.'
+
     colAge     = 'Leeftijd'
     colStatus  = 'Status'
     colBuild   = 'Build'
@@ -797,6 +869,21 @@ fr = @{
     noteVolume = 'Seul le lecteur Windows {0} est pris en compte. Les autres partitions et les autres disques sont exclus — même s''ils se trouvent sur le même disque physique. Ils ne sont ni capturés ni restaurés, les données qui s''y trouvent ont donc toujours besoin de leur propre sauvegarde. La limite de stockage ci-dessous s''applique elle aussi uniquement à {0}. Les points se trouvent de plus sur le disque même qu''ils protègent : un disque défaillant les emporte. La restauration à un instant donné répond à une mise à jour ratée ou à un pilote défectueux, pas à une panne matérielle, un vol ou un rançongiciel - elle ne remplace pas une sauvegarde.'
 
     colTime    = 'Date et heure'
+    colSelect             = 'Choisir'
+    btnSelectEligible     = 'Tout sélectionner (éligibles)'
+    btnDeleteSelected     = 'Supprimer la sélection'
+    btnRefreshPoints      = 'Actualiser'
+    msgSelectRequired     = 'Sélectionnez au moins un point de restauration pouvant être supprimé.'
+    askDeletePoints       = 'Supprimer définitivement {0} copie(s) instantanée(s) de restauration à un instant donné ?{1}{1}Cette opération est irréversible. Les autres copies VSS ne seront pas sélectionnées. Windows peut conserver une entrée PITR dans le registre, affichée comme entrée de registre uniquement.'
+    askDeletePointsT      = 'Confirmer la suppression des instantanés'
+    logPointsRefreshed    = 'Liste des points de restauration actualisée.'
+    logPointsRefreshError = 'Échec de l''actualisation des points de restauration : {0}'
+    logPointsDeleteError  = 'Erreur de suppression des instantanés : {0}'
+    logPointsSkipped      = 'Copie PITR absente ou non concordante ignorée : {0}'
+    logPointsDeleted      = 'Copie instantanée PITR supprimée : {0}'
+    logPointsFailed       = 'Impossible de supprimer {0} (code {1}) : {2}'
+    logPointsSummary      = 'Suppression des instantanés : {0} réussie(s), {1} ignorée(s)/en échec.'
+
     colAge     = 'Âge'
     colStatus  = 'État'
     colBuild   = 'Build'
@@ -965,6 +1052,21 @@ es = @{
     noteVolume = 'Solo se incluye la unidad de Windows {0}. Otras particiones y otros discos quedan fuera — incluso si están en el mismo disco físico. No se capturan ni se revierten en una restauración, así que los datos que haya allí siguen necesitando su propia copia de seguridad. El límite de almacenamiento de abajo también se aplica únicamente a {0}. Además, los puntos están en la misma unidad que protegen: un disco averiado se los lleva. La restauración a un momento anterior responde a una actualización fallida o a un controlador defectuoso, no a una avería de hardware, un robo o un ransomware: no sustituye a una copia de seguridad.'
 
     colTime    = 'Fecha y hora'
+    colSelect             = 'Selección'
+    btnSelectEligible     = 'Seleccionar todos los aptos'
+    btnDeleteSelected     = 'Eliminar seleccionados'
+    btnRefreshPoints      = 'Actualizar'
+    msgSelectRequired     = 'Seleccione al menos un punto de restauración que se pueda eliminar.'
+    askDeletePoints       = '¿Eliminar permanentemente {0} copia(s) de sombra seleccionada(s) de restauración a un momento dado?{1}{1}Esta acción no se puede deshacer. No se seleccionarán otras copias VSS. Windows puede conservar una entrada PITR en el registro, mostrada como solo entrada del registro.'
+    askDeletePointsT      = 'Confirmar eliminación de instantáneas'
+    logPointsRefreshed    = 'Lista de puntos de restauración actualizada.'
+    logPointsRefreshError = 'Error al actualizar los puntos de restauración: {0}'
+    logPointsDeleteError  = 'Error al eliminar las instantáneas: {0}'
+    logPointsSkipped      = 'Se omitió la copia PITR inexistente o no coincidente: {0}'
+    logPointsDeleted      = 'Copia de sombra PITR eliminada: {0}'
+    logPointsFailed       = 'No se pudo eliminar {0} (código {1}): {2}'
+    logPointsSummary      = 'Eliminación de instantáneas: {0} correctas, {1} omitidas/con error.'
+
     colAge     = 'Antigüedad'
     colStatus  = 'Estado'
     colBuild   = 'Compilación'
@@ -1133,6 +1235,21 @@ pt = @{
     noteVolume = 'Apenas a unidade do Windows {0} é incluída. Outras partições e outros discos ficam de fora — mesmo quando estão no mesmo disco físico. Eles não são capturados nem revertidos em uma restauração, então os dados ali continuam precisando do próprio backup. O limite de armazenamento abaixo também vale somente para {0}. Além disso, os pontos ficam na mesma unidade que protegem: um disco com defeito os leva junto. A restauração a um ponto no tempo responde a uma atualização malsucedida ou a um driver defeituoso, não a uma falha de hardware, roubo ou ransomware - ela não substitui um backup.'
 
     colTime    = 'Data e hora'
+    colSelect             = 'Selecionar'
+    btnSelectEligible     = 'Selecionar todos os elegíveis'
+    btnDeleteSelected     = 'Excluir selecionados'
+    btnRefreshPoints      = 'Atualizar'
+    msgSelectRequired     = 'Selecione pelo menos um ponto de restauração que possa ser excluído.'
+    askDeletePoints       = 'Excluir permanentemente {0} cópia(s) de sombra selecionada(s) da restauração para um ponto no tempo?{1}{1}Esta ação não pode ser desfeita. Outras cópias VSS não serão selecionadas. O Windows pode manter um registro PITR, exibido como apenas entrada do Registro.'
+    askDeletePointsT      = 'Confirmar exclusão de instantâneos'
+    logPointsRefreshed    = 'Lista de pontos de restauração atualizada.'
+    logPointsRefreshError = 'Falha ao atualizar os pontos de restauração: {0}'
+    logPointsDeleteError  = 'Erro ao excluir instantâneos: {0}'
+    logPointsSkipped      = 'Cópia PITR ausente ou sem correspondência ignorada: {0}'
+    logPointsDeleted      = 'Cópia de sombra PITR excluída: {0}'
+    logPointsFailed       = 'Não foi possível excluir {0} (código {1}): {2}'
+    logPointsSummary      = 'Exclusão de instantâneos: {0} bem-sucedidos, {1} ignorados/com falha.'
+
     colAge     = 'Idade'
     colStatus  = 'Status'
     colBuild   = 'Build'
@@ -1302,6 +1419,21 @@ it = @{
     noteVolume = 'Viene protetta solo l''unità di Windows {0}. Le altre partizioni e gli altri dischi restano esclusi - anche quando si trovano sullo stesso disco fisico. Non vengono né acquisiti né ripristinati, quindi i dati che vi si trovano hanno bisogno di un backup proprio. Anche il limite di spazio qui sotto vale solo per {0}. I punti si trovano inoltre sull''unità stessa che proteggono: un disco guasto se li porta via. Il ripristino a un punto nel tempo risponde a un aggiornamento mal riuscito o a un driver difettoso, non a un guasto hardware, a un furto o a un ransomware: non sostituisce un backup.'
 
     colTime    = 'Data e ora'
+    colSelect             = 'Seleziona'
+    btnSelectEligible     = 'Seleziona tutti gli idonei'
+    btnDeleteSelected     = 'Elimina selezionati'
+    btnRefreshPoints      = 'Aggiorna'
+    msgSelectRequired     = 'Selezionare almeno un punto di ripristino eliminabile.'
+    askDeletePoints       = 'Eliminare definitivamente {0} copia/e shadow selezionata/e del ripristino temporale?{1}{1}L''operazione è irreversibile. Le altre copie VSS non saranno selezionate. Windows potrebbe conservare una voce PITR nel Registro, visualizzata come sola voce di Registro.'
+    askDeletePointsT      = 'Conferma eliminazione snapshot'
+    logPointsRefreshed    = 'Elenco punti di ripristino aggiornato.'
+    logPointsRefreshError = 'Aggiornamento punti di ripristino non riuscito: {0}'
+    logPointsDeleteError  = 'Errore durante l''eliminazione degli snapshot: {0}'
+    logPointsSkipped      = 'Copia PITR mancante o non corrispondente ignorata: {0}'
+    logPointsDeleted      = 'Copia shadow PITR eliminata: {0}'
+    logPointsFailed       = 'Impossibile eliminare {0} (codice {1}): {2}'
+    logPointsSummary      = 'Eliminazione snapshot: {0} riusciti, {1} ignorati/non riusciti.'
+
     colAge     = 'Età'
     colStatus  = 'Stato'
     colBuild   = 'Build'
@@ -1473,6 +1605,21 @@ pl = @{
     noteVolume = 'Obejmowany jest wyłącznie dysk systemu Windows {0}. Pozostałe partycje i inne dyski pozostają poza zakresem - również wtedy, gdy znajdują się na tym samym dysku fizycznym. Nie są ani zapisywane, ani przywracane, więc dane na nich nadal wymagają własnej kopii zapasowej. Limit miejsca poniżej również dotyczy wyłącznie {0}. Punkty znajdują się przy tym na tym samym dysku, który chronią: uszkodzony dysk zabiera je ze sobą. Przywracanie do punktu w czasie jest odpowiedzią na nieudaną aktualizację lub wadliwy sterownik, a nie na awarię sprzętu, kradzież czy ransomware - nie zastępuje kopii zapasowej.'
 
     colTime    = 'Data i godzina'
+    colSelect             = 'Wybór'
+    btnSelectEligible     = 'Zaznacz wszystkie dostępne'
+    btnDeleteSelected     = 'Usuń zaznaczone'
+    btnRefreshPoints      = 'Odśwież'
+    msgSelectRequired     = 'Wybierz co najmniej jeden punkt przywracania, który można usunąć.'
+    askDeletePoints       = 'Trwale usunąć {0} zaznaczoną/zaznaczone kopię/kopie w tle przywracania do punktu w czasie?{1}{1}Tej operacji nie można cofnąć. Inne kopie VSS nie zostaną zaznaczone. Windows może zachować wpis PITR w rejestrze, wyświetlany jako sam wpis rejestru.'
+    askDeletePointsT      = 'Potwierdź usunięcie migawek'
+    logPointsRefreshed    = 'Lista punktów przywracania odświeżona.'
+    logPointsRefreshError = 'Nie udało się odświeżyć punktów przywracania: {0}'
+    logPointsDeleteError  = 'Błąd usuwania migawek: {0}'
+    logPointsSkipped      = 'Pominięto brakującą lub niedopasowaną kopię PITR: {0}'
+    logPointsDeleted      = 'Usunięto kopię w tle PITR: {0}'
+    logPointsFailed       = 'Nie udało się usunąć {0} (kod {1}): {2}'
+    logPointsSummary      = 'Usuwanie migawek: {0} zakończonych powodzeniem, {1} pominiętych/nieudanych.'
+
     colAge     = 'Wiek'
     colStatus  = 'Stan'
     colBuild   = 'Kompilacja'
@@ -1641,6 +1788,21 @@ cs = @{
     noteVolume = 'Zahrnut je výhradně disk Windows {0}. Ostatní oddíly a další disky jsou mimo, i když leží na stejném fyzickém disku. Nejsou zachyceny ani vráceny zpět při obnovení, takže data na nich stále potřebují vlastní zálohu. Limit úložiště níže se rovněž vztahuje jen na {0}. Body navíc leží přímo na disku, který chrání: vadný disk je vezme s sebou. Point-in-time restore je odpovědí na nepovedenou aktualizaci nebo vadný ovladač, ne na selhání hardwaru, krádež nebo ransomware - zálohu nenahrazuje.'
 
     colTime    = 'Čas'
+    colSelect             = 'Výběr'
+    btnSelectEligible     = 'Vybrat všechny dostupné'
+    btnDeleteSelected     = 'Odstranit vybrané'
+    btnRefreshPoints      = 'Obnovit'
+    msgSelectRequired     = 'Vyberte alespoň jeden bod obnovení, který lze odstranit.'
+    askDeletePoints       = 'Trvale odstranit {0} vybraných stínových kopií obnovení k určitému okamžiku?{1}{1}Tuto akci nelze vrátit zpět. Ostatní kopie VSS nebudou vybrány. Windows může ponechat záznam PITR v registru, který se zobrazí pouze jako záznam v registru.'
+    askDeletePointsT      = 'Potvrdit odstranění snímků'
+    logPointsRefreshed    = 'Seznam bodů obnovení aktualizován.'
+    logPointsRefreshError = 'Aktualizace bodů obnovení se nezdařila: {0}'
+    logPointsDeleteError  = 'Chyba při odstraňování snímků: {0}'
+    logPointsSkipped      = 'Přeskočena chybějící nebo neodpovídající kopie PITR: {0}'
+    logPointsDeleted      = 'Stínová kopie PITR odstraněna: {0}'
+    logPointsFailed       = 'Nelze odstranit {0} (kód {1}): {2}'
+    logPointsSummary      = 'Odstranění snímků: {0} úspěšně, {1} přeskočeno/neúspěšně.'
+
     colAge     = 'Stáří'
     colStatus  = 'Stav'
     colBuild   = 'Sestavení'
@@ -1809,6 +1971,21 @@ uk = @{
     noteVolume = 'Охоплюється лише диск Windows {0}. Інші розділи та інші диски залишаються поза увагою - навіть якщо вони на тому самому фізичному диску. Їх не фіксують і не відкочують під час відновлення, тож дані там і надалі потребують окремої резервної копії. Ліміт місця нижче також стосується лише {0}. До того ж точки лежать саме на тому диску, який вони захищають: несправний диск забере їх із собою. Point-in-time restore - це відповідь на невдале оновлення чи поганий драйвер, а не на апаратну несправність, крадіжку чи програму-вимагача - резервну копію вона не замінює.'
 
     colTime    = 'Час'
+    colSelect             = 'Вибір'
+    btnSelectEligible     = 'Вибрати всі доступні'
+    btnDeleteSelected     = 'Видалити вибрані'
+    btnRefreshPoints      = 'Оновити'
+    msgSelectRequired     = 'Виберіть принаймні одну точку відновлення, яку можна видалити.'
+    askDeletePoints       = 'Безповоротно видалити {0} вибраних тіньових копій відновлення до певного моменту?{1}{1}Цю дію неможливо скасувати. Інші копії VSS не буде вибрано. Windows може залишити запис PITR у реєстрі, який відображатиметься лише як запис реєстру.'
+    askDeletePointsT      = 'Підтвердити видалення знімків'
+    logPointsRefreshed    = 'Список точок відновлення оновлено.'
+    logPointsRefreshError = 'Не вдалося оновити точки відновлення: {0}'
+    logPointsDeleteError  = 'Помилка видалення знімків: {0}'
+    logPointsSkipped      = 'Пропущено відсутню або невідповідну тіньову копію PITR: {0}'
+    logPointsDeleted      = 'Тіньову копію PITR видалено: {0}'
+    logPointsFailed       = 'Не вдалося видалити {0} (код {1}): {2}'
+    logPointsSummary      = 'Видалення знімків: {0} успішно, {1} пропущено/з помилкою.'
+
     colAge     = 'Вік'
     colStatus  = 'Стан'
     colBuild   = 'Збірка'
@@ -2185,6 +2362,12 @@ function Get-RestorePoints {
         }
         $ageH = if ($dt) { ($now - $dt).TotalHours } else { $null }
         $list.Add([pscustomobject]@{
+            # Keep the exact PITR-linked VSS ID for targeted deletion. Never infer it
+            # from the time or from a similarly dated unrelated VSS snapshot.
+            ShadowId  = [string]$p.Id
+            CanDelete = ($vssOk -and $vss.ContainsKey("$($p.Id)") -and
+                         "$($p.Id)" -match '^\{?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}?$')
+            IsChecked = $false
             Sortier   = if ($dt) { $dt } else { [DateTime]::MinValue }
             AlterStd  = $ageH
             # 'G' is the short date with the long time of the user's region - the seconds are
@@ -2653,6 +2836,16 @@ $xaml = @'
                    Oberflaechensprache, also muss die laengste Region hineinpassen.
                    Die ersten vier Spalten bekommen genau so viel, wie sie brauchen; was
                    uebrig bleibt, faellt an Status ganz rechts. -->
+              <!-- Selective deletion extension: only live PITR-linked shadows are checkable. -->
+              <GridViewColumn Width="58" Header="Select">
+                <GridViewColumn.CellTemplate>
+                  <DataTemplate>
+                    <CheckBox HorizontalAlignment="Center"
+                              IsEnabled="{Binding CanDelete}"
+                              IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                  </DataTemplate>
+                </GridViewColumn.CellTemplate>
+              </GridViewColumn>
               <GridViewColumn Width="156" DisplayMemberBinding="{Binding Zeitpunkt}"/>
               <!-- Alter und Dauer sind Zahlenwerte, deshalb rechtsbuendig - Kopf und
                    Zelle gleichermassen, sonst wirkt die Spalte schief. -->
@@ -2680,6 +2873,12 @@ $xaml = @'
             </GridView>
           </ListView.View>
         </ListView>
+        <!-- Selective deletion controls. Existing refresh and post-deletion refresh share Update-View. -->
+        <StackPanel Orientation="Horizontal" Margin="0,6,0,2" HorizontalAlignment="Right">
+          <Button x:Name="BtnSelectAllPoints" Content="Select all eligible" Padding="10,3" Margin="0,0,6,0"/>
+          <Button x:Name="BtnDeleteSelectedPoints" Content="Delete selected" Padding="10,3" Margin="0,0,6,0"/>
+          <Button x:Name="BtnRefreshPoints" Content="Refresh" Padding="10,3"/>
+        </StackPanel>
         <!-- Nur sichtbar, solange der Aufgabenverlauf aus ist: Ohne ihn bleibt die
              Spalte "Dauer" leer, und der Knopf ist der einzige Weg dorthin. -->
         <Grid x:Name="RowHist" Margin="0,6,0,0" Visibility="Collapsed">
@@ -2990,13 +3189,18 @@ function Apply-Language {
     $ctl.TxtVolumeNote.Text = (T 'noteVolume') -f $env:SystemDrive
 
     $cols = $ctl.LstPoints.View.Columns
-    $cols[0].Header = T 'colTime'
-    $cols[1].Header = T 'colAge'
-    $cols[2].Header = T 'colDur'
-    $cols[3].Header = T 'colBuild'
-    $cols[4].Header = T 'colStatus'
+    $cols[0].Header = T 'colSelect'
+    $cols[1].Header = T 'colTime'
+    $cols[2].Header = T 'colAge'
+    $cols[3].Header = T 'colDur'
+    $cols[4].Header = T 'colBuild'
+    $cols[5].Header = T 'colStatus'
     $ctl.TxtHistHint.Text = T 'histHint'
     $ctl.BtnHist.Content  = T 'btnHist'
+    # New deletion controls follow the active language like the existing UI.
+    $ctl.BtnSelectAllPoints.Content = T 'btnSelectEligible'
+    $ctl.BtnDeleteSelectedPoints.Content = T 'btnDeleteSelected'
+    $ctl.BtnRefreshPoints.Content = T 'btnRefreshPoints'
 
     $ctl.GrpSet.Header  = T 'grpSet'
     $ctl.CapActive.Text = T 'capActive'
@@ -3642,7 +3846,7 @@ function Update-LogFit {
 
 function Set-Busy {
     param([bool]$On)
-    $buttons = @('BtnSnapNow','BtnReset','BtnRefresh','BtnApply','BtnApplyNow','BtnWinRE','BtnCopy','BtnHist',
+    $buttons = @('BtnSnapNow','BtnReset','BtnRefresh','BtnSelectAllPoints','BtnDeleteSelectedPoints','BtnRefreshPoints','BtnApply','BtnApplyNow','BtnWinRE','BtnCopy','BtnHist',
                  'ChkAuto','CmbAutoDelay','BtnAutoUpd','BtnIdleChk') +
                @($LangCodes | ForEach-Object { 'BtnLang' + $_.ToUpper() })
     foreach ($b in $buttons) { $ctl[$b].IsEnabled = -not $On }
@@ -3659,6 +3863,66 @@ function Set-Busy {
     }
     $window.Cursor = if ($On) { [System.Windows.Input.Cursors]::Wait } else { $null }
     Update-Ui
+}
+
+# -- Selective deletion extension (all supported UI languages) ---------------
+# Precondition: an item must correspond to BOTH a PITR registry Id and a live
+# Win32_ShadowCopy ID. A timestamp is never sufficient to identify ownership.
+# This operation deletes VSS shadow copies, NOT PITR metadata. Windows can keep
+# registry-only PITR records; these remain visible but are not selectable.
+# Never replace this per-ID deletion with a volume-wide 'vssadmin /all'.
+# The routine intentionally makes no assumptions about Windows' metadata GC.
+function Remove-SelectedPitrShadows {
+    $selected = @($ctl.LstPoints.ItemsSource | Where-Object { $_.IsChecked -and $_.CanDelete })
+    if ($selected.Count -eq 0) {
+        [System.Windows.MessageBox]::Show((T 'msgSelectRequired'),
+            (T 'winTitle'), 'OK', 'Information') | Out-Null
+        return
+    }
+
+    $answer = [System.Windows.MessageBox]::Show(
+        ((T 'askDeletePoints') -f $selected.Count, [Environment]::NewLine),
+        (T 'askDeletePointsT'), 'YesNo', 'Warning')
+    if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
+
+    # Obtain a fresh PITR-to-VSS mapping immediately before deleting anything.
+    # Neither the display time nor a selected row alone is sufficient authorization.
+    $live = @{}
+    foreach ($c in @(Get-CimInstance -ClassName Win32_ShadowCopy -ErrorAction Stop)) {
+        $live[[string]$c.ID] = $true
+    }
+    $pitr = @{}
+    foreach ($k in @(Get-ChildItem -LiteralPath $SnapPath -ErrorAction Stop)) {
+        $rec = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop
+        if ($rec.Id) { $pitr[[string]$rec.Id] = $true }
+    }
+
+    $success = 0
+    $failed = 0
+    foreach ($item in $selected) {
+        $id = [string]$item.ShadowId
+        if ($id -notmatch '^\{?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}?$' -or
+            -not $pitr.ContainsKey($id) -or -not $live.ContainsKey($id)) {
+            Write-Log ((T 'logPointsSkipped') -f $id)
+            $failed++
+            continue
+        }
+        # vssadmin deletes ONE exact shadow ID, never /all, /oldest or another volume.
+        # Windows may refuse deletion of a non-client-accessible snapshot.
+        $output = & "$env:SystemRoot\System32\vssadmin.exe" delete shadows "/shadow=$id" /quiet 2>&1
+        $rc = $LASTEXITCODE
+        # Re-query rather than trusting an exit code alone.
+        $stillThere = @(Get-CimInstance Win32_ShadowCopy -ErrorAction Stop |
+            Where-Object { [string]$_.ID -eq $id }).Count -gt 0
+        if ($rc -eq 0 -and -not $stillThere) {
+            $success++
+            Write-Log ((T 'logPointsDeleted') -f $id)
+        } else {
+            $failed++
+            Write-Log ((T 'logPointsFailed') -f $id, $rc, (($output | Out-String).Trim()))
+        }
+    }
+    Write-Log ((T 'logPointsSummary') -f $success, $failed)
 }
 
 # --------------------------------------------------------------------- Events --
@@ -3706,6 +3970,29 @@ $ctl.BtnSnapNow.Add_Click({
     try { Invoke-TaskNow; Update-View }
     catch { Write-Log "$(T 'logError'): $($_.Exception.Message)" }
     finally { Set-Busy $false }
+})
+
+$ctl.BtnSelectAllPoints.Add_Click({
+    foreach ($p in @($ctl.LstPoints.ItemsSource)) {
+        if ($p.CanDelete) { $p.IsChecked = $true }
+    }
+    # PSCustomObject does not notify WPF when changed: refresh Items explicitly.
+    $ctl.LstPoints.Items.Refresh()
+})
+
+$ctl.BtnRefreshPoints.Add_Click({
+    try { Update-View; Write-Log (T 'logPointsRefreshed') }
+    catch { Write-Log ((T 'logPointsRefreshError') -f $_.Exception.Message) }
+})
+
+$ctl.BtnDeleteSelectedPoints.Add_Click({
+    Set-Busy $true
+    try { Remove-SelectedPitrShadows }
+    catch { Write-Log ((T 'logPointsDeleteError') -f $_.Exception.Message) }
+    finally {
+        try { Update-View } catch { Write-Log ((T 'logPointsRefreshError') -f $_.Exception.Message) }
+        Set-Busy $false
+    }
 })
 
 $ctl.BtnRefresh.Add_Click({
@@ -4260,6 +4547,7 @@ if ($SelfTest) {
         Write-Host "  Naechster    : $($ctl.TxtNext.Text)"
         Write-Host "  Gruppen      : $($ctl.GrpState.Header) | $($ctl.GrpPoints.Header) | $($ctl.GrpSet.Header) | $($ctl.GrpLog.Header)"
         Write-Host "  Spalten      : $(($ctl.LstPoints.View.Columns | ForEach-Object { $_.Header }) -join ' | ')"
+        Write-Host "  Cleanup      : $($ctl.BtnSelectAllPoints.Content) | $($ctl.BtnDeleteSelectedPoints.Content) | $($ctl.BtnRefreshPoints.Content)"
         Write-Host "  Schnappschuss: $($ctl.BtnSnapNow.Content) - $($ctl.TxtSnapHint.Text)"
         Write-Host "  Beim Start   : [$(if ($ctl.ChkAuto.IsChecked) { 'x' } else { ' ' })] $($ctl.ChkAuto.Content) ($(($ctl.CmbAutoDelay.Items | ForEach-Object { $_.Content }) -join ' | '))"
         Write-Host "  Start-Hinweis: $($ctl.TxtAutoHint.Text)"
